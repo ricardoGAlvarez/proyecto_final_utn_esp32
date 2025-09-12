@@ -2,23 +2,17 @@ import network
 import urequests
 import time
 import json
-import card_reader # Importamos el módulo que acabas de crear
+import card_reader 
 from machine import Pin, PWM 
-
-
-
 
 last_uid = None
 
-
 # --- Credenciales de tu red WiFi ---
-# SSID = 'FBWAY-c2e9ca_2.4'
-# PASSWORD = '6ZqWDTgv'
 SSID = 'TP-Link_4780'
 PASSWORD = '46238283'
+
 # --- URL de tu servidor Next.js ---
-# API_URL = 'http://192.168.100.14:3000/api'
-API_URL = 'http://192.168.0.105:3000/api'
+API_URL = 'http://192.168.0.102:3000/api'
 
 def do_connect():
     """Conecta el ESP32 a la red WiFi."""
@@ -43,8 +37,6 @@ def do_connect():
         print('Ya está conectado.')
         print('IP del ESP32:', wlan.ifconfig()[0])
 
-
-
 # ------------------------
 # Pines del puente H
 # ------------------------
@@ -64,7 +56,6 @@ fin_medio = Pin(14, Pin.IN, Pin.PULL_DOWN)
 # ------------------------
 # Pines de control de pulsos
 # ------------------------
-# Estos pines controlarán los pulsos para tu lógica PLC.
 PIN_RELE = Pin(2, Pin.OUT)
 PIN_PULSADOR = Pin(4, Pin.OUT)
 
@@ -72,14 +63,14 @@ PIN_PULSADOR = Pin(4, Pin.OUT)
 # Configuración del servomotor
 # ------------------------
 SERVO_PIN = 16
-SERVO = PWM(Pin(SERVO_PIN), freq=50) # Servo PWM en 50Hz
-POS_INICIAL = 20   # Valor PWM para 0 grados (ajustar si es necesario)
-POS_FINAL = 120    # Valor PWM para 180 grados (ajustar si es necesario)
+SERVO = PWM(Pin(SERVO_PIN), freq=50) 
+POS_INICIAL = 20
+POS_FINAL = 120
 
 # ------------------------
 # Configuración motor DC
 # ------------------------
-VELOCIDAD = 450   # 0 - 1023
+VELOCIDAD = 450
 posicion_actual = "Desconocida"
 
 # ------------------------
@@ -100,11 +91,10 @@ def motor_izquierda():
     IN2.value(1)
     ENA.duty(VELOCIDAD)
 
-
 def controlar_uuid(uuid_a_comparar):
     """Busca un usuario por UUID en la API y devuelve sus datos."""
     headers = {'Content-Type': 'application/json'}
-    api_url = f"{API_URL}/usuario/readcard/{uuid_a_comparar}"
+    api_url = f"{API_URL}/usuario/{uuid_a_comparar}"
     
     print(f"Buscando UUID en: {api_url}")
     
@@ -147,7 +137,6 @@ def actualizar_estado_paquete(package_id, status):
         if 'response' in locals():
             response.close()
 
-
 # ------------------------
 # Control del servomotor y pulsos
 # ------------------------
@@ -162,16 +151,12 @@ def mover_servo_lento(pos_inicio, pos_fin, velocidad_ms):
         time.sleep_ms(velocidad_ms)
 
 def ejecutar_accion_total():
-    # ------------------------
-    # Secuencia de inicio (Pulso y servo simultáneamente)
-    # ------------------------
     print("Enviando pulso para activar la cinta (GPIO02)...")
     PIN_RELE.value(1)
     time.sleep(0.1)
     PIN_RELE.value(0)
     print("Pulso en GPIO02 completado.")
     
-    # Mueve el servo de 0° a 180° y vuelve a 0°
     print("Moviendo servo a 180°...")
     mover_servo_lento(POS_INICIAL, POS_FINAL, 15)
     time.sleep(0.5)
@@ -179,9 +164,6 @@ def ejecutar_accion_total():
     mover_servo_lento(POS_FINAL, POS_INICIAL, 15)
     time.sleep(0.5)
 
-    # ------------------------
-    # Secuencia de finalización (Espera y pulso)
-    # ------------------------
     print("Esperando 6 segundos...")
     time.sleep(6)
     
@@ -191,7 +173,6 @@ def ejecutar_accion_total():
     PIN_PULSADOR.value(0)
     print("Pulso en GPIO04 completado.")
 
-
 # ------------------------
 # Función de posición
 # ------------------------
@@ -200,74 +181,86 @@ def obtener_posicion():
     estado_izquierdo = fin_izquierdo.value()
     estado_medio = fin_medio.value()
 
-    activos = estado_derecho + estado_izquierdo + estado_medio
-
-    if activos > 2:
-        return "ERROR: múltiples posiciones activas"
     if estado_derecho:
-        return "1"
+        return "derecha"
     elif estado_izquierdo:
-        return "2"
+        return "izquierda"
     elif estado_medio:
-        return "3"
+        return "medio"
     else:
-        return "0"
+        return "desconocida"
 
 # ------------------------
-# Movimiento a una posición
+# Movimiento a una posición basada en UID
 # ------------------------
-def mover_a(destino):
+def mover_a(uid_destino):
     global posicion_actual
 
-    pos = obtener_posicion()
-    print("Posición actual:", pos)
+    pos_actual_hardware = obtener_posicion()
+    print("Posición actual:", pos_actual_hardware)
 
-    if "ERROR" in pos:
-        print("No se puede mover por error en finales de carrera")
+    # Definir los UIDs de destino
+    UID_DERECHA = "83BA5B2547" 
+    UID_IZQUIERDA = "TU_UID_IZQUIERDO_AQUI" # Reemplaza con el UID de tu tarjeta izquierda
+    UID_MEDIO = "TU_UID_MEDIO_AQUI"       # Reemplaza con el UID de tu tarjeta medio
+    destino = None
+    if uid_destino == UID_DERECHA:
+        destino = "derecha"
+    elif uid_destino == UID_IZQUIERDA:
+        destino = "izquierda"
+    elif uid_destino == UID_MEDIO:
+        destino = "medio"
+    # Puedes agregar más `elif` para más posiciones
+
+    if not destino:
+        print(f"UID {uid_destino} no está asociado a una posición conocida.")
         return
 
-    if destino == pos:
-        print("Ya está en", destino)
+    if destino == pos_actual_hardware:
+        print(f"Ya está en la posición: {destino}")
     else:
-        if destino == "2":
+        if destino == "izquierda":
             motor_izquierda()
             while not fin_izquierdo.value():
                 time.sleep(0.05)
             parar_motor()
-            print("Llegada a 2.")
-        elif destino == "1":
+            print(f"Llegada a {destino}.")
+        elif destino == "derecha":
             motor_derecha()
             while not fin_derecho.value():
                 time.sleep(0.05)
             parar_motor()
-            print("Llegada a 1.")
-        elif destino == "3":
-            if pos == "2":
+            print(f"Llegada a {destino}.")
+        elif destino == "medio":
+            if pos_actual_hardware == "izquierda":
                 motor_derecha()
                 while not fin_medio.value():
                     time.sleep(0.05)
                 parar_motor()
-            elif pos == "1":
+            elif pos_actual_hardware == "derecha":
                 motor_izquierda()
                 while not fin_medio.value():
                     time.sleep(0.05)
                 parar_motor()
             else:
-                print("No puedo ir al medio desde posición desconocida")
-    
+                print("No puedo ir al medio desde una posición desconocida.")
+                return
+
     posicion_actual = obtener_posicion()
     print("Ahora en posición:", posicion_actual)
     
     ejecutar_accion_total()
 
+
 # ------------------------
-# Bucle principal de movimiento a casillero
+# Bucle principal
 # ------------------------
 do_connect()
+
 while True:
     print("\nEsperando una tarjeta NFC...")
     # Llama a la función del módulo `card_reader`
-    uid_obtenido = card_reader.read_card() 
+    uid_obtenido = card_reader.read_card()
 
     # Esto es crucial para no procesar el mismo UID múltiples veces
     if uid_obtenido and uid_obtenido != last_uid:
@@ -276,25 +269,23 @@ while True:
             usuario_encontrado = controlar_uuid(uid_obtenido)
 
             if usuario_encontrado:
-                print(f"Verificando paquetes...")
-                paquetes_del_usuario = usuario_encontrado.get('pedidosUsuarioUuid', []) 
+                print("Verificando paquetes...")
+                paquetes_del_usuario = usuario_encontrado.get('pedidos', [])
                 
                 if paquetes_del_usuario:
                     print(f"Paquetes pendientes: {len(paquetes_del_usuario)}")
                     for paquete in paquetes_del_usuario:
-                        estado_paquete = paquete.get('status')
-                        
-                        if estado_paquete:
-                            print(f"Hay paquetes para entregar.")
-
-                           # aqui va la logica de los finales de carrera, hay q ponerle el nombre uuid
-                           # a los casilleros
-                            if mover_a(paquete['casillero']):
-                                print(f"Buscando paquete.")
-                                mover_servo_lento()
-                                actualizar_estado_paquete(paquete['id'], 'Entregado')
+                        # Asume que el paquete a entregar es el que tiene el estado 'pending'
+                        status = paquete.get('status')
+                        if status == 'pending':
+                            print("Hay paquetes para entregar.")
+                            # Mover a la posición del usuario
+                            mover_a(uid_obtenido)
+                            # Actualizar el estado del paquete una vez que la acción se complete
+                            actualizar_estado_paquete(paquete['_id'], 'delivered')
+                            print("Entrega completada.")
                         else:
-                            print("No hay paquetes para entregar.")
+                            print("No hay paquetes pendientes para entregar.")
                 else:
                     print("No hay paquetes pendientes para este usuario.")
             else:
@@ -303,54 +294,8 @@ while True:
             print("No hay conexión a internet. Reconectando...")
             do_connect()
     else:
-        # Si no hay tarjeta, resetea el 'last_uid' para que pueda detectar una nueva
+        # Si no hay tarjeta, resetea el 'last_uid'
         if not uid_obtenido:
             last_uid = None
 
-    time.sleep(2) # Intervalo de espera para la detección de la tarjeta
-
-
-
-
-
-
-# def menu():
-#     # Inicializa los pines de salida en estado bajo
-#     PIN_RELE.value(0)
-#     PIN_PULSADOR.value(0)
-
-#     # Inicializa el servo al inicio del programa
-#     print("Inicializando servo a 0°...")
-#     mover_servo_lento(SERVO.duty(), POS_INICIAL, 15)
-    
-#     while True:
-#         try:
-#             print("\n--- Consola de prueba ---")
-#             print("1. Ir a Izquierda")
-#             print("2. Ir a Medio")
-#             print("3. Ir a Derecha")
-#             print("4. Ver posición actual")
-#             opcion = input("Selecciona una opción: ")
-
-#             if opcion == "1":
-#                 mover_a("Izquierda")
-#             elif opcion == "2":
-#                 mover_a("Medio")
-#             elif opcion == "3":
-#                 mover_a("Derecha")
-#             elif opcion == "4":
-#                 print("Posición actual:", obtener_posicion())
-#             else:
-#                 print("Opción inválida")
-        
-#         except (KeyboardInterrupt, Exception) as e:
-#             print("\nPrograma terminado. Deteniendo motor...")
-#             parar_motor()
-#             break
-
-# ------------------------
-# Iniciar programa
-# ------------------------
-# --- Bucle Principal ---
-do_connect()
-menu()
+    time.sleep(2)

@@ -1,16 +1,17 @@
-from machine import Pin, SPI
+from machine import Pin, SoftSPI
 import time
 from mfrc522 import MFRC522
 
 # Pines RC522 (ESP32)
-sck = 18
-mosi = 23
-miso = 19
-cs = 22
+sck = Pin(18)
+mosi = Pin(23)
+miso = Pin(19)
+cs = Pin(22, Pin.OUT)
+rst= Pin(21)
 
-# Inicializar SPI por hardware
-spi = SPI(2, baudrate=2500000, polarity=0, phase=0, sck=Pin(sck), mosi=Pin(mosi), miso=Pin(miso))
-reader = MFRC522(spi=spi, cs=Pin(cs, Pin.OUT))
+# Inicializar SPI y MFRC522
+spi = SoftSPI(baudrate=1000000, polarity=0, phase=0, sck=sck, mosi=mosi, miso=miso)
+reader = MFRC522(spi, cs)
 
 print("📡 MFRC522 inicializado correctamente.")
 
@@ -20,7 +21,7 @@ def read_card():
     if status == reader.OK:
         (status, raw_uid) = reader.anticoll()
         if status == reader.OK:
-            uid_str = ":".join(["{:02X}".format(b) for b in raw_uid])
+            uid_str = "".join(["{:02X}".format(b) for b in raw_uid])
             print(f"✅ Tarjeta detectada UID: {uid_str}")
             return uid_str
     return None
